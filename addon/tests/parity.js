@@ -53,6 +53,10 @@ const SHAMAN_TALENTS = [
   { n: "Ancestral Knowledge", d: "Increases your Intellect by 5%." },
   { n: "Nature's Guidance", d: "Increases your chance to hit with melee attacks and spells by 2%." },
 ];
+// Maelstrom Weapon: once with its rank (5), once from the tooltip only (spell hit 5% = rank 3)
+const MW_TEXT = (hit, dmg) => "Increases your chance to hit with spells by " + hit + "% and when you deal damage with a melee attack, you have a chance (based on weapon speed) to reduce the cast time and Mana cost of your next Lightning Bolt spell by 20% and to increase its damage by " + dmg + "%. Stacks up to 5 times. Lasts 30 sec.";
+const SHAMAN_TALENTS_MW5 = SHAMAN_TALENTS.concat([{ n: "Maelstrom Weapon", r: 5, d: MW_TEXT(9, 15) }]);
+const SHAMAN_TALENTS_MW3 = SHAMAN_TALENTS.concat([{ n: "Maelstrom Weapon", d: MW_TEXT(5, 9) }]);
 const DRUID_TALENTS = [
   { n: "Sharpened Claws", d: "Increases your critical strike chance while in Bear, Dire Bear or Cat Form by 4%." },
   { n: "Predatory Strikes", d: "Increases your melee attack power in Cat, Bear and Dire Bear Forms by 100% of your level." },
@@ -68,8 +72,11 @@ const scenarios = [
   { key: "shaman", level: 41, preset: "Enhancement (estimate)", profs: ["Enchanting"], talents: SHAMAN_TALENTS,
     sheet: { str: 110, agi: 55, int: 75, ap: 290, crit: 6.5, spellCrit: 3.2, sp: 0, dodge: 6.1, parry: 5.0 },
     gear: { "Two-Hand": [1976], Head: [273645], Legs: [6910], Finger: [2039] }, suffix: {} },
-  { key: "shaman", level: 44, preset: "Level model", profs: ["Enchanting"], talents: SHAMAN_TALENTS,
+  { key: "shaman", level: 44, preset: "Level model", profs: ["Enchanting"], talents: SHAMAN_TALENTS_MW5,
     sheet: { str: 150, agi: 70, int: 95, ap: 390, crit: 7.4, spellCrit: 3.6, sp: 0, dodge: 6.8, parry: 5.0 },
+    gear: { "Two-Hand": [10570], Head: [273645], Legs: [6910], Finger: [2039, 1491] }, suffix: {} },
+  { key: "shaman", level: 52, preset: "Level model", profs: ["Enchanting"], talents: SHAMAN_TALENTS_MW3,
+    sheet: { str: 160, agi: 55, int: 137, ap: 605, crit: 9.8, spellCrit: 10.1, sp: 64, dodge: 4.8, parry: 4.9 },
     gear: { "Two-Hand": [10570], Head: [273645], Legs: [6910], Finger: [2039, 1491] }, suffix: {} },
   { key: "druid", level: 30, preset: "Level model (Cat)", profs: [], talents: DRUID_TALENTS,
     sheet: { str: 60, agi: 70, int: 80, ap: 140, crit: 7.2, spellCrit: 4.0, sp: 0, dodge: 8.0, parry: 0 },

@@ -53,10 +53,18 @@ one point of a stat, counted in Strength points; two-handers are valued by their
   107 solo kills): quest mobs 2 levels below, 1.3x Classic health, ~1,200-1,600 armor at 30-37 (~28% physical
   reduction), Earth Shock without level scaling, Stormstrike 1.04x its weapon damage, Windfury Totem in about a
   third of the fights. Model vs log: kill time 12.5 vs 12.6 sec, damage split within 3 points.
+- Shaman with Maelstrom Weapon (class tuning of 7 Dec 2026): landed melee hits (auto attacks, Stormstrike,
+  Windfury attacks) build stacks, with a chance per hit of 6/7/8/9/10 per minute by rank x weapon speed / 60. Every
+  5 stacks become an instant, free Lightning Bolt with 3/6/9/12/15% more damage per stack; stacks last 30 sec, so
+  most carry over to the next mob (assumed: 85% reach a bolt). Its 1/3/5/7/9% spell hit counts for Earth Shock and
+  the bolt, and Intellect adds spell crit (ratio read from the character sheet). Not yet checked with a combat log.
 - Hotfixes the game tables on wago.tools do not show yet are applied in `scripts/extract_mechanics.py`
   (`HOTFIXES`, `MENTAL_DEXTERITY`): currently Blizzard's hotfix of 10 Nov 2026 (Stormstrike 150% → 100%,
   6 → 8 sec; Mental Dexterity 50/100/150% → 33/66/100%; Windfury Weapon and Windfury Totem together). The
   Blizzard API's talent tooltips still show the old Mental Dexterity values, so the model goes by the rank.
+  Maelstrom Weapon's rank values are server side only, so they are set in `MAELSTROM` there too
+  (`data/mechanics.json` → `maelstromWeapon`). Since build 1.60.1 the game data describes Windfury Totem as a
+  party aura that triggers a weapon attack (hotfix of 1 Dec 2026); the script reads both the old and the new form.
 - Druid (Cat Form, from 20): 100 energy at the start plus 10 per second, Rake, Claw, Ferocious Bite at 5 combo
   points; the cat's auto attack is assumed to do the weapon's damage per second (not yet checked with a log).
 - Not modelled: mana, downtime, buffs, special item effects.

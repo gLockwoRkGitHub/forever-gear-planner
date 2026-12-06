@@ -262,7 +262,7 @@
     }
     const head = el("p", "mhead");
     head.appendChild(el("b", "", "Level model for " + who + " at level " + state.level));
-    head.appendChild(document.createTextNode(" · kills a level-" + m.mobLevel + " mob (about " + m.fight.H.toLocaleString() + " health) in "
+    head.appendChild(document.createTextNode(" · kills a level-" + m.mobLevel + " mob (about " + Math.round(m.fight.H).toLocaleString() + " health) in "
       + m.fight.T.toFixed(1) + " sec, about " + Math.round(m.dps) + " damage per second"));
     box.appendChild(head);
     const bar = el("div", "mbar");
@@ -280,7 +280,7 @@
       .filter(([, v]) => v > 0.001).map(([k, v]) => k + " = " + f(v) + " Str");
     box.appendChild(el("p", "", "Weights = how much faster you kill, counted in Strength points. " + facts.join(" · ") + ". Two-handers are valued by computing their damage and speed directly."));
     const assume = state.profile === "shaman"
-      ? "Each fight starts with Stormstrike (100% weapon damage, again after 8 sec), then Earth Shock (every 6 sec); Improved Stormstrike resets on your dodges and parries. Windfury Weapon from level 30 and Windfury Totem from level 32, both rolling on every hit (since the hotfix of 10 Nov; the totem counted in a third of the fights, as in the log). Mental Dexterity turns 33/66/100% of Intellect into attack power. Mob two levels below you, fought from the front (5% miss, dodge and parry). Calibrated with Koda's combat log of 13 Nov (107 solo kills at level 35): mobs have 1.3x the Classic health and about 28% armor reduction, Earth Shock does not grow with level; the model's kill time and damage split match the log. Mana, downtime, Flame Shock and buffs are not counted."
+      ? "Each fight starts with Stormstrike (100% weapon damage, again after 8 sec), then Earth Shock (every 6 sec); Improved Stormstrike resets on your dodges and parries. Windfury Weapon from level 30 and Windfury Totem from level 32, both rolling on every hit (since the hotfix of 10 Nov; the totem counted in a third of the fights, as in the log). Mental Dexterity turns 33/66/100% of Intellect into attack power. Maelstrom Weapon (class tuning of 7 Dec): your hits build stacks (6-10 per minute by rank, more per hit with a slow weapon), every 5 stacks become an instant Lightning Bolt with 3-15% more damage per stack (85% of the stacks assumed to reach a bolt, the rest run out between mobs); its spell hit counts for Earth Shock and the bolt, Intellect also adds spell crit. Mob two levels below you, fought from the front (5% miss, dodge and parry). Calibrated with Koda's combat log of 13 Nov (107 solo kills at level 35): mobs have 1.3x the Classic health and about 28% armor reduction, Earth Shock does not grow with level; the model's kill time and damage split match the log. Mana, downtime, Flame Shock and buffs are not counted."
       : "Each fight starts with 100 energy: Rake, Claw to build combo points, Ferocious Bite at 5; 10 energy per second. Mob two levels below you (1.3x Classic health, ~28% armor reduction), fought from the front (so Claw, not Shred). The cat's auto attack is assumed to do the weapon's damage per second (Forever scales feral attacks with the weapon) - to be checked with a combat log. No buffs.";
     box.appendChild(el("p", "mnote", assume + " Talents and character sheet come from Blizzard; ability ranks and mob health from the game data."));
     return box;
@@ -1131,7 +1131,8 @@
       impWT: num("Improved Weapon Totems", /Windfury Totem by (\d+)%/),
       ak: num("Ancestral Knowledge", /Intellect by (\d+)%/), hit, bloodFrenzy: num("Blood Frenzy", /Combo Points have a (\d+)% chance/),
       shiftingPower: has("Shifting Power") ? 1 : 0, predStrikes: num("Predatory Strikes", /by (\d+)% of your level/),
-      sharpClaws: num("Sharpened Claws", /by (\d+)%/), lotp: num("Leader of the Pack", /by (\d+)%/)
+      sharpClaws: num("Sharpened Claws", /by (\d+)%/), lotp: num("Leader of the Pack", /by (\d+)%/),
+      mw: window.LevelModel ? window.LevelModel.maelstromRank(t) : 0
     };
   }
   // --- end talentNumbers

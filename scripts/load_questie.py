@@ -31,9 +31,14 @@ end
 ENUM_DIR = QDB / "src" / "corrections" / "enum"
 enum_lib = lua.table()
 enum_lib["Enum"] = lua.table()
-for enum_file in ("zones.lua", "quests.lua"):
-    sandbox_load(Path(ENUM_DIR / enum_file).read_text(encoding="utf-8"), enum_file, make_env(), None, enum_lib)
+# every enum file (zones, quests, npcs, ...): QuestieDB adds new ones, e.g. npcRanks at the end of November 2026
+for enum_path in sorted(ENUM_DIR.glob("*.lua")):
+    try:
+        sandbox_load(enum_path.read_text(encoding="utf-8"), enum_path.name, make_env(), None, enum_lib)
+    except Exception as e:  # noqa: BLE001 - one broken enum file must not stop the others
+        print(f"enum {enum_path.name} skipped: {e}", file=sys.stderr)
 ENUM = enum_lib["Enum"]
+NPC_RANKS = {"NORMAL": 0, "ELITE": 1, "RARE_ELITE": 2, "BOSS": 3, "RARE": 4}
 
 RACE_KEYS = {
     "NONE": 0, "HUMAN": 1, "ORC": 2, "DWARF": 4, "NIGHT_ELF": 8, "UNDEAD": 16, "TAUREN": 32,
@@ -93,6 +98,10 @@ def load_delta(path, keys_map):
     qdb["raceKeys"] = py_table(RACE_KEYS)
     qdb["classKeys"] = py_table(CLASS_KEYS)
     qdb["sortKeys"] = ENUM["sortKeys"]
+    qdb["npcRanks"] = ENUM["npcRanks"] or py_table(NPC_RANKS)
+    for k in list(ENUM.keys()):           # any other enum the generated delta files may reference
+        if qdb[k] is None and k != "zoneIDs":
+            qdb[k] = ENUM[k]
     modules = lua.table()
     loader = lua.table()
     lua.execute("""

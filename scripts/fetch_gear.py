@@ -352,6 +352,8 @@ def add_extras(result, region, server, name, token, loc):
     if sheet:
         result["sheet"] = sheet
     log(f"{name}: {len(talents)} talents, sheet {sheet} via {src}")
+    if talents:
+        log(f"{name} talents: " + ", ".join(f"{t.get('n')} {t.get('r')}" for t in talents))
 
 
 # ------------------------------------------------------------------ main

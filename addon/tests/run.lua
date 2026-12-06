@@ -71,6 +71,7 @@ for i, sc in ipairs(expected) do
   check(st.sheetSrc == "website", "scenario " .. i .. ": character sheet from the import (same level)")
   if sc.key == "shaman" then
     check(st.tal.md == 100 and st.tal.impWT == 30, "scenario " .. i .. ": Mental Dexterity from rank 3 (100%), Improved Weapon Totems 30%")
+    check((st.tal.mw or 0) == (sc.tal.mw or 0), "scenario " .. i .. ": Maelstrom Weapon rank " .. tostring(sc.tal.mw))
   end
   if sc.we then check(st.equipped["Two-Hand"][1].enchDmg == 5, "scenario " .. i .. ": weapon enchant from the import") end
   local w = S:Weights(st, sc.level)
@@ -101,6 +102,15 @@ for i, sc in ipairs(expected) do
   end
   say(("scenario %d: %s level %d, %s: %d slots match"):format(i, sc.key, sc.level, sc.preset, slotsOk))
   check(not M.errors, "scenario " .. i .. ": no Lua errors")
+end
+
+-- Maelstrom Weapon rank from the game's talent tooltips (same rules as the website)
+do
+  local _, FS = boot(expected[1])
+  local text = "Increases your chance to hit with spells by 5% and when you deal damage with a melee attack, you have a chance"
+  check(FS.Model.talentNumbers({ { n = "Maelstrom Weapon", r = 4, d = text } }).mw == 4, "Maelstrom Weapon: rank from the talent")
+  check(FS.Model.talentNumbers({ { n = "Maelstrom Weapon", d = text } }).mw == 3, "Maelstrom Weapon: rank from the tooltip")
+  check(FS.Model.talentNumbers({ { n = "Flurry", r = 2, d = "" } }).mw == 0, "Maelstrom Weapon: none without the talent")
 end
 
 -- --- 2. modules in action (shaman scenario) ---------------------------------------------------------

@@ -13,10 +13,16 @@
 //   quest mobs are 2 levels below you, have 1.3x the Classic health from QuestieDB and ~1,200-1,600 armor
 //   (level 30-37, ~28% physical reduction); Stormstrike hits 1.04x its weapon damage; Windfury Totem was up
 //   in about a third of the fights. Model vs log: kill 12.5 vs 12.6 sec, same damage split within 3 points.
+// Maelstrom Weapon (class tuning of 7 Dec 2026): stacks from melee hits (6-10 per minute by rank, chance per hit
+//   = rate x weapon speed / 60), each stack 20% less cast time and mana and 3-15% more damage for the next
+//   Lightning Bolt, plus 1-9% spell hit. Modelled as an instant, free Lightning Bolt at 5 stacks; stacks last
+//   30 sec, so most carry over to the next mob (estimate: 85% end up in a bolt). Not yet checked with a log.
 window.LevelModel = (function () {
   "use strict";
   const MECH = window.MECH || {};
-  const CAL = { stormstrike: 1.04, wfTotemUptime: 0.33, hpScale: 1.3 };
+  const CAL = { stormstrike: 1.04, wfTotemUptime: 0.33, hpScale: 1.3, spellBase: 1.04, spellLand: 0.96, mwUse: 0.85 };
+  const MW = Object.assign({ ppm: [6, 7, 8, 9, 10], spellHit: [1, 3, 5, 7, 9], boltPerStack: [3, 6, 9, 12, 15], stacks: 5 },
+    MECH.maelstromWeapon || {});
   const SS = Object.assign({ pct: 100, cd: 8, nature: 20 }, (MECH.stormstrike || [])[0] || {});
 
   // --- helpers ----------------------------------------------------------------------------
@@ -38,6 +44,15 @@ window.LevelModel = (function () {
     if (r >= 1 && r <= table.length) return table[r - 1];
     const m = /equal to (\d+)%/.exec(t.d || "");
     return m ? +m[1] : 0;
+  }
+  // Maelstrom Weapon rank (0-5): from the talent rank, else from its tooltip (spell hit 1/3/5/7/9%)
+  function maelstromRank(tal) {
+    const t = talent(tal, "Maelstrom Weapon");
+    if (!t) return 0;
+    const r = Math.round(+t.r || 0);
+    if (r >= 1 && r <= 5) return r;
+    const m = /hit with spells by (\d+)%/i.exec(t.d || "");
+    return m ? Math.min(5, Math.max(1, Math.round((+m[1] + 1) / 2))) : 1;
   }
   function scaled(base, perLevel, lv, max, L) { return base + (perLevel || 0) * Math.max(0, Math.min(L, max || L) - lv); }
   // Questing mobs: median 2 levels below you in Koda's combat log.
@@ -61,6 +76,8 @@ window.LevelModel = (function () {
   // --- Enhancement Shaman: damage dealt in the first T seconds of a fight ---------------------
   // Stats: ap, crit (%), hit (%), sp, spellCrit (%), dodge/parry (%); weapon {min, max, speed}.
   // Windfury Totem procs alongside Windfury Weapon; it was down in about a third of the fights in the log.
+  // Maelstrom Weapon: landed melee hits (auto attacks, Stormstrike, Windfury attacks) build stacks; every
+  // 5 stacks become an instant Lightning Bolt with the per-stack damage bonus.
   function shamanParts(L, s, tal, w, T) {
     const flurry = tnum(tal, "Flurry", /by (\d+(?:\.\d+)?)%/) / 100;
     const elemW = tnum(tal, "Elemental Weapons", /Windfury Weapon effect by (\d+)%/) / 100;
@@ -84,24 +101,37 @@ window.LevelModel = (function () {
     }
     const esr = rankAt(MECH.earthShock, L);
     const esUses = esr ? uses(T, 1.5, 6) : 0;                             // after the global cooldown
-    const out = { "Auto attacks": swings * swing * whiteMult * phys, "Windfury": 0, "Windfury Totem": 0, "Stormstrike": 0, "Earth Shock": 0 };
+    const mw = maelstromRank(tal);
+    const spellLand = Math.min(0.99, CAL.spellLand + (mw ? MW.spellHit[mw - 1] : 0) / 100);
+    const spellCrit = Math.min(1, (s.spellCrit || 0) / 100);
+    const out = { "Auto attacks": swings * swing * whiteMult * phys, "Windfury": 0, "Windfury Totem": 0, "Stormstrike": 0, "Earth Shock": 0,
+      "Lightning Bolt": 0 };
     out.Stormstrike = ssUses * SS.pct / 100 * swing * CAL.stormstrike * yellowMult * phys;
     const procs = 0.2 * t.land * (swings + ssUses);                       // 20% per landed hit, each effect rolls
     const extra = (bonusAp) => (wAvg + (s.ap + bonusAp) / 14 * speed) * whiteMult * phys;
+    let extraAttacks = 0;                                                 // Windfury attacks, for Maelstrom Weapon
     const wfr = L >= 30 ? rankAt(MECH.windfury, L) : null;
     if (wfr) {
       const bonusAp = scaled(wfr.ap, wfr.perLevel, wfr.lv, wfr.max, L) * (1 + elemW);
       out.Windfury = procs * (wfr.attacks || 1) * extra(bonusAp);
+      extraAttacks += procs * (wfr.attacks || 1);
     }
     const wft = rankAt(MECH.windfuryTotem, L);
     if (wft) {
       const bonusAp = scaled(wft.ap, wft.perLevel, wft.lv, wft.max, L) * (1 + impWT);
       out["Windfury Totem"] = CAL.wfTotemUptime * procs * (wft.attacks || 1) * extra(bonusAp);
+      extraAttacks += CAL.wfTotemUptime * procs * (wft.attacks || 1);
     }
     if (esr) {
-      const dmg = esr.base * 1.04 + (esr.coef || 0) * (s.sp || 0);        // no level scaling (combat log)
-      const spellCrit = Math.min(1, (s.spellCrit || 0) / 100);
-      out["Earth Shock"] = esUses * dmg * (storm ? 1 + SS.nature / 100 : 1) * 0.96 * (1 + 0.5 * spellCrit);
+      const dmg = esr.base * CAL.spellBase + (esr.coef || 0) * (s.sp || 0); // no level scaling (combat log)
+      out["Earth Shock"] = esUses * dmg * (storm ? 1 + SS.nature / 100 : 1) * spellLand * (1 + 0.5 * spellCrit);
+    }
+    const lbr = mw ? rankAt(MECH.lightningBolt, L) : null;
+    if (lbr) {
+      const chance = Math.min(1, MW.ppm[mw - 1] * speed / 60);
+      const stacks = chance * t.land * (swings + ssUses + extraAttacks);
+      const bolt = (lbr.base * CAL.spellBase + (lbr.coef || 0) * (s.sp || 0)) * (1 + MW.stacks * MW.boltPerStack[mw - 1] / 100);
+      out["Lightning Bolt"] = CAL.mwUse * stacks / MW.stacks * bolt * spellLand * (1 + 0.5 * spellCrit);
     }
     return out;
   }
@@ -170,11 +200,12 @@ window.LevelModel = (function () {
     const sh = gear.sheet, tal = gear.talents, curLevel = gear.level || level;
     const s = { str: sh.str, agi: sh.agi, int: sh.int, ap: sh.ap, crit: sh.crit, spellCrit: sh.spellCrit || 0, sp: sh.sp || 0,
       dodge: sh.dodge || 0, parry: sh.parry || 0, hit: gearSum(gear, "hit") + hitFromTalents(tal) };
-    let agiPerCrit, kind;
+    let agiPerCrit, kind, intPerSpellCrit = 0;
     if (key === "shaman") {
       kind = "shaman";
       const talentCrit = tnum(tal, "Thundering Strikes", /by (\d+)%/);
       agiPerCrit = sh.agi / Math.max(0.5, sh.crit - talentCrit - 1.7);         // base melee crit 1.7%
+      intPerSpellCrit = (sh.int || 0) / Math.max(0.5, (sh.spellCrit || 0) - talentCrit - 2.3);   // base spell crit 2.3%
     } else {
       kind = "cat";
       if (level < 20) return null;                                             // Cat Form from level 20
@@ -185,7 +216,11 @@ window.LevelModel = (function () {
     }
     if (!isFinite(agiPerCrit) || agiPerCrit < 4 || agiPerCrit > 60) agiPerCrit = 20 * curLevel / 60;
     agiPerCrit *= level / curLevel;                                            // the ratio grows with level
-    return { key, kind, level, s, tal, w: weaponOf(gear), agiPerCrit,
+    if (kind === "shaman") {
+      if (!isFinite(intPerSpellCrit) || intPerSpellCrit < 10 || intPerSpellCrit > 100) intPerSpellCrit = curLevel;  // ~60 at level 60
+      intPerSpellCrit *= level / curLevel;
+    }
+    return { key, kind, level, s, tal, w: weaponOf(gear), agiPerCrit, intPerSpellCrit,
       md: mentalDexterity(tal) / 100, ak: tnum(tal, "Ancestral Knowledge", /Intellect by (\d+)%/) / 100 };
   }
 
@@ -194,7 +229,7 @@ window.LevelModel = (function () {
     const s = Object.assign({}, ctx.s);
     const str = d.str || 0, agi = d.agi || 0, int = (d.int || 0) * (1 + ctx.ak);
     s.ap += 2 * str + (d.ap || 0);
-    if (ctx.kind === "shaman") s.ap += ctx.md * int;
+    if (ctx.kind === "shaman") { s.ap += ctx.md * int; s.spellCrit = (s.spellCrit || 0) + int / ctx.intPerSpellCrit; }
     else s.ap += agi + (d.feralAp || 0);                      // Cat Form: 1 AP per Agility
     s.crit += agi / ctx.agiPerCrit + (d.crit || 0);
     s.hit += d.hit || 0;
@@ -229,5 +264,5 @@ window.LevelModel = (function () {
     };
   }
 
-  return { context, weights, mobArmor, physMult, mobHp, mobLevel, mentalDexterity };
+  return { context, weights, mobArmor, physMult, mobHp, mobLevel, mentalDexterity, maelstromRank };
 })();

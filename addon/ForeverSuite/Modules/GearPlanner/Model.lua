@@ -6,6 +6,7 @@
 -- Talents arrive as numbers (from the website import or the game's talent tooltips):
 --   flurry, elemW, impSS, impWT, thunder, md, ak, hit, bloodFrenzy, predStrikes, sharpClaws, lotp  (percent values)
 --   storm, shiftingPower                                                             (1 if learned)
+--   mw                                                                 (Maelstrom Weapon rank, 0-5)
 local _, FS = ...
 local M = {}
 FS.Model = M
@@ -21,7 +22,15 @@ end
 local function scaled(base, perLevel, lv, cap, L) return base + (perLevel or 0) * max(0, min(L, cap or L) - lv) end
 local function T_(tal, k) return (tal and tonumber(tal[k])) or 0 end
 
-local CAL = { stormstrike = 1.04, wfTotemUptime = 0.33, hpScale = 1.3 }
+local CAL = { stormstrike = 1.04, wfTotemUptime = 0.33, hpScale = 1.3, spellBase = 1.04, spellLand = 0.96, mwUse = 0.85 }
+-- Maelstrom Weapon (class tuning of 7 Dec 2026): stacks from melee hits (6-10 per minute by rank, chance per hit
+-- = rate x weapon speed / 60), each stack 20% less cast time and mana and 3-15% more damage for the next Lightning
+-- Bolt, plus 1-9% spell hit. Modelled as an instant, free Lightning Bolt at 5 stacks; stacks last 30 sec, so most
+-- carry over to the next mob (estimate: 85% end up in a bolt). Not yet checked with a log.
+local function maelstrom()
+  local d = mech().maelstromWeapon or {}
+  return d.ppm or { 6, 7, 8, 9, 10 }, d.spellHit or { 1, 3, 5, 7, 9 }, d.boltPerStack or { 3, 6, 9, 12, 15 }, d.stacks or 5
+end
 -- Questing mobs: median 2 levels below you in Koda's combat log (13 Nov 2026, level 35, 107 solo kills);
 -- their health from the game data (median per level) x1.3, Forever's mobs have more health than Classic's.
 function M.mobLevel(L) return max(1, L - 2) end
@@ -55,6 +64,8 @@ end
 -- with level, Stormstrike hit about 6% harder than its weapon damage, Improved Stormstrike resets on
 -- dodge/parry. Since the hotfix, Windfury Weapon and Windfury Totem both roll on every hit; the totem was
 -- down in about a third of the fights (combat log 13 Nov 2026), Stormstrike hits 1.04x its weapon damage.
+-- Maelstrom Weapon: landed melee hits (auto attacks, Stormstrike, Windfury attacks) build stacks; every 5 stacks
+-- become an instant Lightning Bolt with the per-stack damage bonus.
 local function shamanParts(L, s, tal, w, T)
   local flurry, elemW, storm = T_(tal, "flurry") / 100, T_(tal, "elemW") / 100, T_(tal, "storm") > 0
   local resetPct, impWT = T_(tal, "impSS") / 100, T_(tal, "impWT") / 100
@@ -77,26 +88,40 @@ local function shamanParts(L, s, tal, w, T)
   end
   local esr = rankAt(mech().earthShock, L)
   local esUses = esr and uses(T, 1.5, 6) or 0                           -- after the global cooldown
+  local mw = T_(tal, "mw")
+  local ppm, mwHit, mwBolt, mwStacks = maelstrom()
+  local spellLand = min(0.99, CAL.spellLand + (mw > 0 and mwHit[mw] or 0) / 100)
+  local spellCrit = min(1, (s.spellCrit or 0) / 100)
   local white = swings * swing * whiteMult * phys
   local ss = ssUses * ssPct / 100 * swing * CAL.stormstrike * yellowMult * phys
   local procs = 0.2 * t.land * (swings + ssUses)                        -- 20% per landed hit, each effect rolls
   local function extra(bonusAp) return (wAvg + (s.ap + bonusAp) / 14 * speed) * whiteMult * phys end
-  local wf, wft = 0, 0
+  local wf, wft, extraAttacks = 0, 0, 0                                -- Windfury attacks, for Maelstrom Weapon
   local wfr = L >= 30 and rankAt(mech().windfury, L) or nil
   if wfr then
     wf = procs * (wfr.attacks or 1) * extra(scaled(wfr.ap, wfr.perLevel, wfr.lv, wfr.max, L) * (1 + elemW))
+    extraAttacks = extraAttacks + procs * (wfr.attacks or 1)
   end
   local wtr = rankAt(mech().windfuryTotem, L)
   if wtr then
     wft = CAL.wfTotemUptime * procs * (wtr.attacks or 1) * extra(scaled(wtr.ap, wtr.perLevel, wtr.lv, wtr.max, L) * (1 + impWT))
+    extraAttacks = extraAttacks + CAL.wfTotemUptime * procs * (wtr.attacks or 1)
   end
   local es = 0
   if esr then
-    local dmg = esr.base * 1.04 + (esr.coef or 0) * (s.sp or 0)         -- no level scaling (combat log)
-    local spellCrit = min(1, (s.spellCrit or 0) / 100)
-    es = esUses * dmg * (storm and (1 + ssNature / 100) or 1) * 0.96 * (1 + 0.5 * spellCrit)
+    local dmg = esr.base * CAL.spellBase + (esr.coef or 0) * (s.sp or 0) -- no level scaling (combat log)
+    es = esUses * dmg * (storm and (1 + ssNature / 100) or 1) * spellLand * (1 + 0.5 * spellCrit)
   end
-  return { { "Auto attacks", white }, { "Windfury", wf }, { "Windfury Totem", wft }, { "Stormstrike", ss }, { "Earth Shock", es } }
+  local lb = 0
+  local lbr = mw > 0 and rankAt(mech().lightningBolt, L) or nil
+  if lbr then
+    local chance = min(1, ppm[mw] * speed / 60)
+    local stacks = chance * t.land * (swings + ssUses + extraAttacks)
+    local bolt = (lbr.base * CAL.spellBase + (lbr.coef or 0) * (s.sp or 0)) * (1 + mwStacks * mwBolt[mw] / 100)
+    lb = CAL.mwUse * stacks / mwStacks * bolt * spellLand * (1 + 0.5 * spellCrit)
+  end
+  return { { "Auto attacks", white }, { "Windfury", wf }, { "Windfury Totem", wft }, { "Stormstrike", ss }, { "Earth Shock", es },
+    { "Lightning Bolt", lb } }
 end
 
 -- --- Feral Druid, Cat Form: damage in the first T seconds ----------------------------------------
@@ -187,10 +212,11 @@ function M.context(key, input, level)
   local curLevel = input.level or level
   local s = { str = sh.str, agi = sh.agi, int = sh.int or 0, ap = sh.ap, crit = sh.crit, spellCrit = sh.spellCrit or 0,
     sp = sh.sp or 0, dodge = sh.dodge or 0, parry = sh.parry or 0, hit = gearSum(input.items, "hit") + T_(tal, "hit") }
-  local agiPerCrit, kind
+  local agiPerCrit, kind, intPerSpellCrit = nil, nil, 0
   if key == "shaman" then
     kind = "shaman"
     agiPerCrit = sh.agi / max(0.5, sh.crit - T_(tal, "thunder") - 1.7)          -- base melee crit 1.7%
+    intPerSpellCrit = (sh.int or 0) / max(0.5, (sh.spellCrit or 0) - T_(tal, "thunder") - 2.3)   -- base spell crit 2.3%
   else
     kind = "cat"
     if level < 20 then return nil end                                         -- Cat Form from level 20
@@ -200,7 +226,12 @@ function M.context(key, input, level)
   end
   if not finite(agiPerCrit) or agiPerCrit < 4 or agiPerCrit > 60 then agiPerCrit = 20 * curLevel / 60 end
   agiPerCrit = agiPerCrit * level / curLevel
+  if kind == "shaman" then
+    if not finite(intPerSpellCrit) or intPerSpellCrit < 10 or intPerSpellCrit > 100 then intPerSpellCrit = curLevel end  -- ~60 at level 60
+    intPerSpellCrit = intPerSpellCrit * level / curLevel
+  end
   return { key = key, kind = kind, level = level, s = s, tal = tal, w = weaponOf(input.items), agiPerCrit = agiPerCrit,
+    intPerSpellCrit = intPerSpellCrit,
     md = T_(tal, "md") / 100, ak = T_(tal, "ak") / 100 }
 end
 
@@ -209,7 +240,9 @@ local function withStats(ctx, d)
   for k, v in pairs(ctx.s) do s[k] = v end
   local str, agi, int = d.str or 0, d.agi or 0, (d.int or 0) * (1 + ctx.ak)
   s.ap = s.ap + 2 * str + (d.ap or 0)
-  if ctx.kind == "shaman" then s.ap = s.ap + ctx.md * int
+  if ctx.kind == "shaman" then
+    s.ap = s.ap + ctx.md * int
+    s.spellCrit = (s.spellCrit or 0) + int / ctx.intPerSpellCrit
   else s.ap = s.ap + agi + (d.feralAp or 0) end                               -- Cat Form: 1 AP per Agility
   s.crit = s.crit + agi / ctx.agiPerCrit + (d.crit or 0)
   s.hit = s.hit + (d.hit or 0)
@@ -271,6 +304,14 @@ function M.talentNumbers(talents)
     if r and table_[r] then return table_[r] end
     return num("Mental Dexterity", "equal to (%d+)%%")
   end
+  -- Maelstrom Weapon: rank, else from its tooltip (spell hit 1/3/5/7/9%)
+  local function maelstromRank()
+    if not byName["Maelstrom Weapon"] then return 0 end
+    local r = rankOf["Maelstrom Weapon"]
+    if r and r >= 1 and r <= 5 then return math.floor(r + 0.5) end
+    local v = tonumber(byName["Maelstrom Weapon"]:lower():match("hit with spells by (%d+)%%") or "")
+    return v and min(5, max(1, math.floor((v + 1) / 2 + 0.5))) or 1
+  end
   local hit = 0
   for _, t in ipairs(talents or {}) do
     local v = (t.d or ""):lower():match("chance to hit by (%d+%.?%d*)%%")
@@ -291,6 +332,7 @@ function M.talentNumbers(talents)
     predStrikes = num("Predatory Strikes", "by (%d+)%% of your level"),
     sharpClaws = num("Sharpened Claws", "by (%d+)%%"),
     lotp = num("Leader of the Pack", "by (%d+)%%"),
+    mw = maelstromRank(),
   }
 end
 

@@ -94,13 +94,47 @@ mech["windfury"] = [
     for lv, mx, sid, eff, _ in ranks("Windfury Weapon", None, lambda f: eff_of(f, 6, 99) is not None)
     for e, x in [(eff_of(eff, 6, 99), eff_of(eff, 19))]]
 
-# Windfury Totem: the weapon enchant it puts on party members (one extra attack with bonus attack power).
+# Windfury Totem: one extra attack with bonus attack power for party members.
 # Since the hotfix of 10 Nov 2026 it works together with the shaman's own Windfury Weapon.
+# Up to build 1.60.0 it was a weapon enchant (attack power aura + extra attack). Since build 1.60.1 (hotfix of
+# 1 Dec 2026: "grants its attack power on the attack") the totem's party aura triggers a weapon attack
+# (8516/10608/10610) and holds the attack power in a second effect.
 mech["windfuryTotem"] = [
     {"lv": lv, "max": mx, "id": sid, "ap": num(e["EffectBasePointsF"]), "perLevel": num(e["EffectRealPointsPerLevel"]),
      "attacks": int(num(x["EffectBasePointsF"])) if x else 1}
     for lv, mx, sid, eff, _ in ranks("Windfury Totem", None, lambda f: eff_of(f, 6, 99) is not None and eff_of(f, 19) is not None)
     for e, x in [(eff_of(eff, 6, 99), eff_of(eff, 19))]]
+if not mech["windfuryTotem"]:
+    wft = []
+    for sid in names.get("Windfury Totem", []):
+        eff = effects.get(sid, {})
+        trig, apx = eff_of(eff, 65, 42), eff_of(eff, 65, 4)
+        if not trig or not apx:
+            continue
+        attack = int(num(trig["EffectTriggerSpell"])) or int(num(trig["EffectBasePointsF"]))
+        lv = levels.get(attack)
+        if not lv or int(lv["BaseLevel"]) <= 0:
+            continue
+        wft.append({"lv": int(lv["BaseLevel"]), "max": int(lv["MaxLevel"] or 0), "id": attack,
+                    "ap": num(apx["EffectBasePointsF"]), "perLevel": num(apx["EffectRealPointsPerLevel"]), "attacks": 1})
+    mech["windfuryTotem"] = sorted(wft, key=lambda r: r["lv"])
+if not mech["windfuryTotem"]:
+    print("WARNING: Windfury Totem not found in the game tables", file=sys.stderr)
+
+# Lightning Bolt (for Maelstrom Weapon): damage at the learn level (average), growth per level, spell power coefficient
+mech["lightningBolt"] = [
+    {"lv": lv, "max": mx, "id": sid, "base": num(e["EffectBasePointsF"]), "perLevel": num(e["EffectRealPointsPerLevel"]),
+     "coef": num(e["EffectBonusCoefficient"])}
+    for lv, mx, sid, eff, _ in ranks("Lightning Bolt", 0, lambda f: eff_of(f, 2) is not None)
+    for e in [eff_of(eff, 2)]]
+
+# Maelstrom Weapon (Enhancement talent, 5 ranks). Its rank values are server-side, not in the game tables.
+# 10 Nov 2026: each stack 20% less cast time and mana for the next Lightning Bolt at every rank (was 4/8/12/16/20%),
+#   6/7/8/9/10 procs per minute by rank from melee damage (was 20), up to 5 stacks.
+# 7 Dec 2026 (class tuning announced 4 Dec): also +1/3/5/7/9% spell hit, and Lightning Bolt deals 3/6/9/12/15% more
+#   damage per stack.
+MAELSTROM = {"ppm": [6, 7, 8, 9, 10], "spellHit": [1, 3, 5, 7, 9], "boltPerStack": [3, 6, 9, 12, 15], "stacks": 5}
+mech["maelstromWeapon"] = MAELSTROM
 
 # Stormstrike: weapon damage (%), cooldown (sec), bonus to the next Nature spells (%)
 ss = []
@@ -163,7 +197,9 @@ if qfile.exists():
 for k, v in mech.items():
     if isinstance(v, list) and v and isinstance(v[0], dict):
         print(f"{k}: {len(v)} ranks, levels {[r['lv'] for r in v]}")
+    elif k == "mobHp":
+        print(f"{k}: {len(v)} levels")
     else:
-        print(f"{k}: {v if isinstance(v, list) else str(len(v)) + ' levels'}")
+        print(f"{k}: {v}")
 OUT.parent.mkdir(parents=True, exist_ok=True)
 OUT.write_text(json.dumps(mech, indent=1), encoding="utf-8")
