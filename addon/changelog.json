@@ -4,8 +4,8 @@
     "date": "2026-12-06",
     "changes": [
       "Waffe des Mahlstroms zählt jetzt in den Stat-Gewichten (Klassen-Tuning ab 7. Dezember): Deine Nahkampftreffer sammeln Stapel, alle 5 Stapel wird daraus ein sofortiger, kostenloser Blitzschlag mit 3–15 % mehr Schaden pro Stapel (je nach Rang). Dazu kommt der neue Zaubertreffer-Bonus von 1–9 % für Erdschock und Blitzschlag.",
-      "Folge: Zauberschaden zählt deutlich mehr (mit 5/5 etwa doppelt so viel wie vorher), Trefferwertung und langsame Zweihänder etwas mehr. Ohne das Talent ändert sich nichts.",
-      "Intelligenz zählt jetzt auch für kritische Zaubertreffer.",
+      "Neu im Modell: Geistige Schnelligkeit (bis 30 % der Intelligenz als Zauberschaden) und Erschütterung (mehr Schaden für Erdschock und Blitzschlag). Intelligenz zählt außerdem für kritische Zaubertreffer.",
+      "Folge: Intelligenz und Zauberschaden zählen deutlich mehr, kritische Treffer und langsame Zweihänder etwas mehr. Ohne diese Talente ändert sich nichts.",
       "Windzorn-Totem: Blizzard hat das Totem mit dem Hotfix vom 1. Dezember in den Spieldaten umgebaut. Das Addon liest es wieder richtig aus."
     ]
   },

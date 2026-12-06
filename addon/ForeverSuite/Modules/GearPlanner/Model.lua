@@ -4,7 +4,7 @@
 -- point of each stat, counted in Strength points. Keep both files in step (addon/tests/parity.js checks it).
 --
 -- Talents arrive as numbers (from the website import or the game's talent tooltips):
---   flurry, elemW, impSS, impWT, thunder, md, ak, hit, bloodFrenzy, predStrikes, sharpClaws, lotp  (percent values)
+--   flurry, elemW, impSS, impWT, thunder, md, ak, hit, bloodFrenzy, predStrikes, sharpClaws, lotp, mq, conc  (percent values)
 --   storm, shiftingPower                                                             (1 if learned)
 --   mw                                                                 (Maelstrom Weapon rank, 0-5)
 local _, FS = ...
@@ -88,7 +88,7 @@ local function shamanParts(L, s, tal, w, T)
   end
   local esr = rankAt(mech().earthShock, L)
   local esUses = esr and uses(T, 1.5, 6) or 0                           -- after the global cooldown
-  local mw = T_(tal, "mw")
+  local mw, conc = T_(tal, "mw"), 1 + T_(tal, "conc") / 100              -- Concussion: Lightning Bolt and Earth Shock
   local ppm, mwHit, mwBolt, mwStacks = maelstrom()
   local spellLand = min(0.99, CAL.spellLand + (mw > 0 and mwHit[mw] or 0) / 100)
   local spellCrit = min(1, (s.spellCrit or 0) / 100)
@@ -110,7 +110,7 @@ local function shamanParts(L, s, tal, w, T)
   local es = 0
   if esr then
     local dmg = esr.base * CAL.spellBase + (esr.coef or 0) * (s.sp or 0) -- no level scaling (combat log)
-    es = esUses * dmg * (storm and (1 + ssNature / 100) or 1) * spellLand * (1 + 0.5 * spellCrit)
+    es = esUses * dmg * conc * (storm and (1 + ssNature / 100) or 1) * spellLand * (1 + 0.5 * spellCrit)
   end
   local lb = 0
   local lbr = mw > 0 and rankAt(mech().lightningBolt, L) or nil
@@ -118,7 +118,7 @@ local function shamanParts(L, s, tal, w, T)
     local chance = min(1, ppm[mw] * speed / 60)
     local stacks = chance * t.land * (swings + ssUses + extraAttacks)
     local bolt = (lbr.base * CAL.spellBase + (lbr.coef or 0) * (s.sp or 0)) * (1 + mwStacks * mwBolt[mw] / 100)
-    lb = CAL.mwUse * stacks / mwStacks * bolt * spellLand * (1 + 0.5 * spellCrit)
+    lb = CAL.mwUse * stacks / mwStacks * bolt * conc * spellLand * (1 + 0.5 * spellCrit)
   end
   return { { "Auto attacks", white }, { "Windfury", wf }, { "Windfury Totem", wft }, { "Stormstrike", ss }, { "Earth Shock", es },
     { "Lightning Bolt", lb } }
@@ -232,7 +232,7 @@ function M.context(key, input, level)
   end
   return { key = key, kind = kind, level = level, s = s, tal = tal, w = weaponOf(input.items), agiPerCrit = agiPerCrit,
     intPerSpellCrit = intPerSpellCrit,
-    md = T_(tal, "md") / 100, ak = T_(tal, "ak") / 100 }
+    md = T_(tal, "md") / 100, ak = T_(tal, "ak") / 100, mq = T_(tal, "mq") / 100 }
 end
 
 local function withStats(ctx, d)
@@ -241,7 +241,8 @@ local function withStats(ctx, d)
   local str, agi, int = d.str or 0, d.agi or 0, (d.int or 0) * (1 + ctx.ak)
   s.ap = s.ap + 2 * str + (d.ap or 0)
   if ctx.kind == "shaman" then
-    s.ap = s.ap + ctx.md * int
+    s.ap = s.ap + ctx.md * int                                               -- Mental Dexterity: AP
+    s.sp = s.sp + ctx.mq * int                                               -- Mental Quickness: spell damage
     s.spellCrit = (s.spellCrit or 0) + int / ctx.intPerSpellCrit
   else s.ap = s.ap + agi + (d.feralAp or 0) end                               -- Cat Form: 1 AP per Agility
   s.crit = s.crit + agi / ctx.agiPerCrit + (d.crit or 0)
@@ -333,6 +334,8 @@ function M.talentNumbers(talents)
     sharpClaws = num("Sharpened Claws", "by (%d+)%%"),
     lotp = num("Leader of the Pack", "by (%d+)%%"),
     mw = maelstromRank(),
+    mq = num("Mental Quickness", "up to (%d+)%% of your Intellect"),
+    conc = num("Concussion", "Earth Shock spells by (%d+)%%"),
   }
 end
 

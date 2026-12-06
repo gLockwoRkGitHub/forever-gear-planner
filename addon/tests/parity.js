@@ -56,7 +56,9 @@ const SHAMAN_TALENTS = [
 // Maelstrom Weapon: once with its rank (5), once from the tooltip only (spell hit 5% = rank 3)
 const MW_TEXT = (hit, dmg) => "Increases your chance to hit with spells by " + hit + "% and when you deal damage with a melee attack, you have a chance (based on weapon speed) to reduce the cast time and Mana cost of your next Lightning Bolt spell by 20% and to increase its damage by " + dmg + "%. Stacks up to 5 times. Lasts 30 sec.";
 const SHAMAN_TALENTS_MW5 = SHAMAN_TALENTS.concat([{ n: "Maelstrom Weapon", r: 5, d: MW_TEXT(9, 15) }]);
-const SHAMAN_TALENTS_MW3 = SHAMAN_TALENTS.concat([{ n: "Maelstrom Weapon", d: MW_TEXT(5, 9) }]);
+const SHAMAN_TALENTS_MW3 = SHAMAN_TALENTS.concat([{ n: "Maelstrom Weapon", d: MW_TEXT(5, 9) },
+  { n: "Mental Quickness", r: 2, d: "Increases your spell damage and healing by up to 30% of your Intellect." },
+  { n: "Concussion", r: 1, d: "Increases the damage done by your Lightning Bolt, Chain Lightning, and Earth Shock spells by 1%." }]);
 const DRUID_TALENTS = [
   { n: "Sharpened Claws", d: "Increases your critical strike chance while in Bear, Dire Bear or Cat Form by 4%." },
   { n: "Predatory Strikes", d: "Increases your melee attack power in Cat, Bear and Dire Bear Forms by 100% of your level." },

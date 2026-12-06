@@ -58,6 +58,7 @@ one point of a stat, counted in Strength points; two-handers are valued by their
   5 stacks become an instant, free Lightning Bolt with 3/6/9/12/15% more damage per stack; stacks last 30 sec, so
   most carry over to the next mob (assumed: 85% reach a bolt). Its 1/3/5/7/9% spell hit counts for Earth Shock and
   the bolt, and Intellect adds spell crit (ratio read from the character sheet). Not yet checked with a combat log.
+  Mental Quickness adds up to 30% of Intellect as spell damage, Concussion 1-5% to Earth Shock and Lightning Bolt.
 - Hotfixes the game tables on wago.tools do not show yet are applied in `scripts/extract_mechanics.py`
   (`HOTFIXES`, `MENTAL_DEXTERITY`): currently Blizzard's hotfix of 10 Nov 2026 (Stormstrike 150% → 100%,
   6 → 8 sec; Mental Dexterity 50/100/150% → 33/66/100%; Windfury Weapon and Windfury Totem together). The

@@ -83,6 +83,7 @@ window.LevelModel = (function () {
     const elemW = tnum(tal, "Elemental Weapons", /Windfury Weapon effect by (\d+)%/) / 100;
     const impWT = tnum(tal, "Improved Weapon Totems", /Windfury Totem by (\d+)%/) / 100;
     const storm = !!talent(tal, "Stormstrike");
+    const conc = 1 + tnum(tal, "Concussion", /Earth Shock spells by (\d+)%/) / 100;   // Lightning Bolt and Earth Shock
     const resetPct = tnum(tal, "Improved Stormstrike", /(\d+)% chance to reset/) / 100;
     const t = avoidance(s.hit);
     const crit = Math.min(1, s.crit / 100);
@@ -124,14 +125,14 @@ window.LevelModel = (function () {
     }
     if (esr) {
       const dmg = esr.base * CAL.spellBase + (esr.coef || 0) * (s.sp || 0); // no level scaling (combat log)
-      out["Earth Shock"] = esUses * dmg * (storm ? 1 + SS.nature / 100 : 1) * spellLand * (1 + 0.5 * spellCrit);
+      out["Earth Shock"] = esUses * dmg * conc * (storm ? 1 + SS.nature / 100 : 1) * spellLand * (1 + 0.5 * spellCrit);
     }
     const lbr = mw ? rankAt(MECH.lightningBolt, L) : null;
     if (lbr) {
       const chance = Math.min(1, MW.ppm[mw - 1] * speed / 60);
       const stacks = chance * t.land * (swings + ssUses + extraAttacks);
       const bolt = (lbr.base * CAL.spellBase + (lbr.coef || 0) * (s.sp || 0)) * (1 + MW.stacks * MW.boltPerStack[mw - 1] / 100);
-      out["Lightning Bolt"] = CAL.mwUse * stacks / MW.stacks * bolt * spellLand * (1 + 0.5 * spellCrit);
+      out["Lightning Bolt"] = CAL.mwUse * stacks / MW.stacks * bolt * conc * spellLand * (1 + 0.5 * spellCrit);
     }
     return out;
   }
@@ -221,7 +222,8 @@ window.LevelModel = (function () {
       intPerSpellCrit *= level / curLevel;
     }
     return { key, kind, level, s, tal, w: weaponOf(gear), agiPerCrit, intPerSpellCrit,
-      md: mentalDexterity(tal) / 100, ak: tnum(tal, "Ancestral Knowledge", /Intellect by (\d+)%/) / 100 };
+      md: mentalDexterity(tal) / 100, ak: tnum(tal, "Ancestral Knowledge", /Intellect by (\d+)%/) / 100,
+      mq: tnum(tal, "Mental Quickness", /up to (\d+)% of your Intellect/) / 100 };
   }
 
   // Character stats after adding item stats `d` (str, agi, int, ap, feralAp, crit, hit, sp, natureSp).
@@ -229,7 +231,9 @@ window.LevelModel = (function () {
     const s = Object.assign({}, ctx.s);
     const str = d.str || 0, agi = d.agi || 0, int = (d.int || 0) * (1 + ctx.ak);
     s.ap += 2 * str + (d.ap || 0);
-    if (ctx.kind === "shaman") { s.ap += ctx.md * int; s.spellCrit = (s.spellCrit || 0) + int / ctx.intPerSpellCrit; }
+    if (ctx.kind === "shaman") {                              // Mental Dexterity: AP, Mental Quickness: spell damage
+      s.ap += ctx.md * int; s.sp += ctx.mq * int; s.spellCrit = (s.spellCrit || 0) + int / ctx.intPerSpellCrit;
+    }
     else s.ap += agi + (d.feralAp || 0);                      // Cat Form: 1 AP per Agility
     s.crit += agi / ctx.agiPerCrit + (d.crit || 0);
     s.hit += d.hit || 0;
